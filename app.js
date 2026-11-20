@@ -275,7 +275,8 @@
     const el = document.getElementById('sync'); if (!el) return;
     if (!CFG.GAS_URL) { el.textContent = ''; return; }
     const n = loadQueue().length;
-    if (S.syncError === 'device') { el.textContent = `⚠️ device ${S.device.slice(-6)}`; return; }
+    el.classList.toggle('warn', S.syncError === 'device');
+    if (S.syncError === 'device') { el.textContent = `⚠️ ${T.devNotReg} (${S.device.slice(-6)})`; return; }   // 2026-11-20: 英字の「device」だけでは伝わらない
     el.textContent = n ?`⏳ ${T.waiting} (${n})` : S.lastSync ? `✓ ${T.synced}` : '';
   }
   window.addEventListener('online', flushSoon);
@@ -418,12 +419,13 @@
         <p class="km">${esc(T.welcomeBody)}</p>
         <button class="say-btn" id="wTry">🔊 こんにちは</button>
         <label class="km lbl">${esc(T.yourName)}</label>
-        <input id="wName" maxlength="20" autocomplete="off" placeholder="Navin" value="${esc(S.name)}">
+        <input id="wName" maxlength="20" autocomplete="off" placeholder="" value="${esc(S.name)}">
         <button class="btn primary" id="wGo">${esc(T.start)} ▶</button>
       </div>`;
     document.getElementById('wTry').onclick = () => speak('こんにちは');
     document.getElementById('wGo').onclick = () => {
       S.name = (document.getElementById('wName').value || '').trim().slice(0, 20);
+      if (!S.name) { document.getElementById('wName').focus(); return; }   // 2026-11-20: 空のまま進むと別の人の名前で呼ばれていた
       S.welcomed = true; save(); sfx.win(); render();
     };
   }
@@ -1071,7 +1073,7 @@
         <div class="result">
           <div class="stars">🙏</div>
           <div class="score">おつかれさま<br>でした</div>
-          <div class="xpgain km">${esc(T.fbThanks)}</div>
+          <div class="xpgain km">${esc(S.syncError === 'device' ? T.devNotReg : T.fbThanks)}</div>
           <button class="btn primary" id="home">${esc(T.home)}</button>
         </div>`;
       document.getElementById('home').onclick = () => { mode = null; tab = 'home'; render(); };
