@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const CFG = window.SNH_CONFIG || {};
-  const VERSION = '1.3.0'; // v11: 15分/30分・つづける・遊び4つ・濁音・エール（v9: N5 への道・カタカナ・車カード・端末の登録）
+  const VERSION = '1.5.0'; // v15: コース（N5/N4）・自分の勉強の記録・力だめし ／ v11: 15分/30分・つづける・遊び4つ・濁音・エール（v9: N5 への道・カタカナ・車カード・端末の登録）
   const LS_KEY = 'snh_state_v1';
   const Q_KEY = 'snh_queue_v1';
   const app = document.getElementById('app');
@@ -47,7 +47,15 @@
     if (!S.days[ds]) S.days[ds] = { xp: 0, ans: 0, ok: 0, sec: 0, m: [0, 0, 0], done: false, real: false, say: 0 };
     return S.days[ds];
   }
-  const studied = (ds) => !!(S.days[ds] && S.days[ds].ans > 0);
+  const studied = (ds) => !!(S.days[ds] && (S.days[ds].ans > 0 || S.days[ds].self > 0)); // v15: アプリの外の勉強を記録した日も「やった日」
+  // v15: コース（N5 / N4）。シートの「人」タブの「コース」列で決まり、記録を送った返事で届く
+  const course = () => (S.course === 'n4' ? 'n4' : 'n5');
+  function setCourse(c) {
+    c = String(c || '').toLowerCase();
+    if ((c !== 'n4' && c !== 'n5') || S.course === c) return;
+    S.course = c; save();
+    if (!mode && S.welcomed) render();
+  }
   function streak() {
     const t = todayStr();
     let cur = studied(t) ? t : addDays(t, -1);
@@ -238,6 +246,8 @@
       week: weekNo(), stage: stageOf(weekNo()).en, dailyMin: DAILY_MIN, carCards: (S.carCards || []).length, stars: S.stars || 0, minOk: MIN_OK, kaiwa: Object.keys(S.kaiwa || {}).length, kaiwaTotal: KAIWA.length, best: S.best || {},
       weak: weakWords().slice(0, 5).map((w) => [w.jp, w.km, card(w.id).c, card(w.id).w]),
       real: S.real, badges: Object.keys(S.badges),
+      course: COURSES[course()].label, self7: selfMin7(), selfTotal: Object.values(S.days).reduce((n, d) => n + (d.self || 0), 0),
+      exams: (S.exams || []).length, examLast: (S.exams || []).slice(-1)[0] || null,
       days,
       cards: Object.keys(S.cards).filter((id) => S.cards[id].i).map((id) => {
         const c = S.cards[id]; const w = WMAP[id]; const k = KMAP[id];
@@ -264,6 +274,7 @@
         saveQueue(rest);
         S.lastSync = Date.now(); S.syncError = ''; save();
         failN = 0;
+        if (j.course) setCourse(j.course);
         if (rest.length) setTimeout(flush, 400);
       } else if (j && j.error === 'device') {
         // v9: シートに登録されたスマホ（最初の1台）ではない。記録はスマホにためておく
@@ -358,7 +369,7 @@
   // ---------- N5 への道（33週の地図・v9）----------
   function weekNo() { const ms = new Date(todayStr() + 'T12:00:00') - new Date(ROAD.START + 'T12:00:00'); return Math.max(1, Math.min(33, Math.floor(ms / 86400000 / 7) + 1)); }
   function stageOf(w) { return ROAD.STAGES.find((s) => w >= s.from && w <= s.to) || ROAD.STAGES[0]; }
-  function daysToExam() { return Math.max(0, Math.round((new Date(ROAD.EXAM + 'T12:00:00') - new Date(todayStr() + 'T12:00:00')) / 86400000)); }
+  function daysToExam() { return Math.max(0, Math.round((new Date(COURSES[course()].exam + 'T12:00:00') - new Date(todayStr() + 'T12:00:00')) / 86400000)); }
   function roadCard() {
     const w = weekNo(); const s = stageOf(w); const c = ROAD.CURRICULUM[w - 1];
     return `<button class="card road" id="roadBtn" style="--st:${s.color}">
@@ -445,6 +456,7 @@
     const lesson = LESSONS[S.lesson];
     const real = todaysReal();
     const kata = inKata();
+    const n4 = course() === 'n4';
     const rows = [
       [0, '📖', T.m1, lesson ? `${lesson.t}` : T.allLessonsDone, lesson ? lesson.tk : '', 'lesson'],
       [1, '🔁', T.m2, 'ふくしゅう', '', 'review'],
@@ -469,9 +481,11 @@
         </div>
       </header>
       ${cheerCard()}
+      ${n4 ? n4GoalCard() + studyCard() : ''}
       <section class="card t30 ${d.t15 ? 'ok' : ''}" id="t30">${t30Inner()}</section>
       <button class="btn primary contbtn" id="contBtn">▶ ${esc(T.cont)}</button>
       <button class="btn endbtn" id="endBtn">🏁 <span class="km">${esc(T.endBtn)}</span></button>
+      ${n4 ? `<h2 class="km sec-head">🚗 ${esc(T.workJp)}</h2>` : studyCard()}
       <section class="card mission ${d.done ? 'clear' : ''}">
         <h2 class="km">🎯 ${esc(T.todayMission)} <span class="count">${m.filter(Boolean).length}/3</span></h2>
         ${d.done ? `<div class="clear-banner"><div class="big">🏆</div><b class="km">${esc(T.missionClear)}</b><small class="km">${esc(T.missionClearSub)}</small></div>` : ''}
@@ -489,15 +503,17 @@
         <p class="km dim">${esc(fill(real.km))}</p>
         ${d.real ? `<div class="okline">✅ +${XP.real} XP</div>` : `<button class="btn" id="realDone">${esc(T.realDone)} (+${XP.real} XP)</button>`}
       </section>
-      ${roadCard()}
+      ${n4 ? '' : roadCard()}
       <section class="card goal">
-        <div class="km">🎌 ${esc(T.goal)}</div>
+        <div class="km">🎌 ${esc(n4 ? T.goalN4 : T.goal)}</div>
         <small class="dim">かな ${learnedKana().length}/${KANA.length} · ことば ${learnedWords().length}/${WORDS.length} · レッスン ${Math.min(S.lesson, LESSONS.length)}/${LESSONS.length}</small>
       </section>
       <p class="km note">${esc(T.offlineNote)}</p>
       <div id="sync" class="sync"></div>`;
     app.querySelectorAll('.mrow').forEach((el) => (el.onclick = () => startMission(el.dataset.act)));
-    document.getElementById('roadBtn').onclick = () => { sfx.tap(); renderMap(); };
+    const rb = document.getElementById('roadBtn'); if (rb) rb.onclick = () => { sfx.tap(); renderMap(); };
+    document.getElementById('selfBtn').onclick = () => { sfx.tap(); renderSelf(); };
+    document.getElementById('examBtn').onclick = () => { sfx.tap(); startExam(); };
     document.getElementById('contBtn').onclick = () => { sfx.tap(); nextUp(); };
     document.getElementById('endBtn').onclick = () => { sfx.tap(); renderEnd(); };
     const cb = document.getElementById('cheerBtn'); if (cb) cb.onclick = cheerTap;
@@ -1027,6 +1043,7 @@
       const r = await fetch(CFG.GAS_URL + '?' + new URLSearchParams({ action: 'cheers', key: CFG.APP_KEY, dev: S.device }), { signal: ctl.signal });
       clearTimeout(tmo);
       const j = await r.json();
+      if (j && j.ok && j.course) setCourse(j.course);
       if (j && j.ok && Array.isArray(j.cheers)) { S.cheers = j.cheers.slice(0, 3); save(); if (!mode && tab === 'home' && S.welcomed) render(); }
     } catch (e) { /* 圏外など */ }
   }
@@ -1084,6 +1101,8 @@
     const has = learnedWords().length > 0;
     const pl = playable();
     const games = [
+      ['exam', '📝', T.examBtn, 'ちからだめし ' + COURSES[course()].label, true],
+      ['self', '📚', T.selfBtn, 'じぶんの べんきょう', true],
       ['rush', '⚡', T.gRush, '60びょう ラッシュ', pl.includes('rush')],
       ['kaiwa', '💬', T.gKaiwa, 'かいわ', true],
       ['match', '🃏', T.gMatch, 'カードあわせ', pl.includes('match')],
@@ -1109,6 +1128,8 @@
   }
   function startGame(g) {
     sfx.tap();
+    if (g === 'exam') return startExam();
+    if (g === 'self') return renderSelf();
     countAct(g);
     const pool = learnedWords();
     if (g === 'rush') return startRush();
@@ -1189,6 +1210,149 @@
     show();
   }
 
+  // =====================================================================
+  // v15（2026-12-07）: 自分の勉強の記録・力だめし
+  // Daisuke「教材はそれぞれのもの。各自で取り組む。アプリでは、どういう状況かが遠隔でわかるように」
+  // =====================================================================
+  function selfMin7() { const t = todayStr(); let n = 0; for (let i = 0; i < 7; i++) n += (S.days[addDays(t, -i)] || {}).self || 0; return n; }
+  function n4GoalCard() {
+    return `<div class="goalbar">🏆 JLPT N4 — ${COURSES.n4.exam.replace(/-/g, '/')} · ⏳ ${daysToExam()} <small class="km">${esc(T.daysLeft)}</small></div>`;
+  }
+  function studyCard() {
+    const ex = (S.exams || []).slice(-1)[0];
+    return `<section class="card study">
+        <h2 class="km">📚 ${esc(T.studyTitle)} <span class="count">${COURSES[course()].label}</span></h2>
+        <p class="km">${esc(T.studyBody)}</p>
+        <div class="study-nums">
+          <div><small class="km">${esc(T.self7)}</small><b>${selfMin7()} <small>min</small></b></div>
+          <div><small class="km">${esc(T.examLast)}</small><b>${ex ? `${ex.ok} / ${ex.total}` : '—'}</b><small class="dim km">${ex ? esc(ex.d.slice(5).replace('-', '/')) : esc(T.examNone)}</small></div>
+        </div>
+        <button class="btn primary" id="selfBtn">✍️ <span class="km">${esc(T.selfBtn)}</span></button>
+        <button class="btn" id="examBtn">📝 <span class="km">${esc(T.examBtn)}</span> · ${COURSES[course()].label}</button>
+      </section>`;
+  }
+
+  // ---------- 📚 自分の勉強を記録する（アプリの外でやった分）----------
+  function renderSelf() {
+    mode = 'self'; tabbar.style.display = 'none';
+    const t = todayStr(); let when = t; let min = 0; const how = new Set(); const what = new Set();
+    app.innerHTML = `
+      <div class="top"><button class="x" id="quit">✕</button><b class="km map-title">📚 ${esc(T.selfTitle)}</b></div>
+      <p class="km dim center">${esc(T.selfWhen)}</p>
+      <div class="fbtags" id="sfWhen"><button class="fbtag km on" data-w="${t}">${esc(T.today)}</button><button class="fbtag km" data-w="${addDays(t, -1)}">${esc(T.yesterday)}</button></div>
+      <h2 class="km center">⏱ ${esc(T.selfMin)}</h2>
+      <div class="fbtags" id="sfMin">${SELF_MINS.map((m) => `<button class="fbtag minchip" data-m="${m}">${m}</button>`).join('')}</div>
+      <p class="km dim center">${esc(T.selfHow)}</p>
+      <div class="fbtags" id="sfHow">${SELF_HOW.map(([id, ic, km]) => `<button class="fbtag km" data-h="${id}">${ic} ${esc(km)}</button>`).join('')}</div>
+      <p class="km dim center">${esc(T.selfWhat)}</p>
+      <div class="fbtags" id="sfWhat">${SELF_WHAT.map(([id, jp, km]) => `<button class="fbtag" data-k="${id}"><b>${esc(jp)}</b> <small class="km">${esc(km)}</small></button>`).join('')}</div>
+      <textarea id="sfText" class="fbtext km" maxlength="300" rows="2" placeholder="${esc(T.selfNote)}"></textarea>
+      <button class="btn primary" id="sfSave" disabled>💾 ${esc(T.save)}</button>`;
+    document.getElementById('quit').onclick = quit;
+    const saveBtn = document.getElementById('sfSave');
+    app.querySelectorAll('#sfWhen .fbtag').forEach((el) => (el.onclick = () => { when = el.dataset.w; sfx.tap(); app.querySelectorAll('#sfWhen .fbtag').forEach((x) => x.classList.toggle('on', x === el)); }));
+    app.querySelectorAll('#sfMin .fbtag').forEach((el) => (el.onclick = () => { min = +el.dataset.m; sfx.tap(); app.querySelectorAll('#sfMin .fbtag').forEach((x) => x.classList.toggle('on', x === el)); saveBtn.disabled = false; }));
+    const multi = (sel, set, key) => app.querySelectorAll(sel).forEach((el) => (el.onclick = () => { const v = el.dataset[key]; if (set.has(v)) set.delete(v); else set.add(v); el.classList.toggle('on', set.has(v)); sfx.tap(); }));
+    multi('#sfHow .fbtag', how, 'h'); multi('#sfWhat .fbtag', what, 'k');
+    saveBtn.onclick = () => {
+      if (!min || mode !== 'self') return;
+      const text = (document.getElementById('sfText').value || '').trim().slice(0, 300);
+      const d = day(when);
+      d.self = (d.self || 0) + min;
+      if (!d.selfXp) { d.selfXp = 1; addXP(XP_SELF); }
+      logEvent('selfstudy', { min, how: [...how], what: [...what], text, day: when, course: COURSES[course()].label });
+      save(); sfx.win(); confetti(30);
+      endScreen('📚', `+${min} min`, esc(T.selfSaved));
+    };
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- 📝 力だめし（その人の級の短いテスト。問題は日本語だけ＝本番と同じ）----------
+  function examLv() { if (course() === 'n4') return 0; const w = weekNo(); return w < 9 ? 1 : w < 17 ? 2 : 3; }
+  function examPick() {
+    const lv = examLv(); const bank = EXAM_BANK[course()]; const seen = S.examSeen || {};
+    const out = [];
+    Object.keys(EXAM_MIX).forEach((sec) => {
+      const pool = shuffle(bank.filter((q) => q.s === sec && (!lv || q.lv <= lv))).sort((a, b) => (seen[a.id] || 0) - (seen[b.id] || 0)); // まだ出していない問題から
+      pool.slice(0, EXAM_MIX[sec]).forEach((q) => out.push(q));
+    });
+    return out;
+  }
+  function startExam() {
+    mode = 'exam'; tabbar.style.display = 'none';
+    const qs = examPick(); const lv = examLv();
+    app.innerHTML = `
+      <div class="top"><button class="x" id="quit">✕</button><b class="km map-title">📝 ${esc(T.examTitle)}</b></div>
+      <div class="fbsum"><div class="exam-lv">JLPT ${COURSES[course()].label}${lv ? ` <small>STEP ${lv} / 3</small>` : ''}</div>
+        <p class="km">${esc(T.examBody)}</p>
+        <div class="fbnums">${EXAM_SEC.map(([k, ja]) => `<span class="exam-mix">${esc(ja)}<br>${qs.filter((q) => q.s === k).length}</span>`).join('')}</div>
+        <small class="km dim">📨 ${esc(T.examSent)}</small></div>
+      <button class="btn primary" id="exGo">${esc(T.examStart)} ▶</button>`;
+    document.getElementById('quit').onclick = quit;
+    document.getElementById('exGo').onclick = () => { sfx.tap(); runExam(qs, lv); };
+    window.scrollTo(0, 0);
+  }
+  function runExam(qs, lv) {
+    if (!qs.length) return quit();
+    const res = { v: [0, 0], g: [0, 0], r: [0, 0], l: [0, 0] }; const wrong = []; const t0 = Date.now();
+    let i = 0;
+    const secJa = Object.fromEntries(EXAM_SEC);
+    const ask = () => {
+      const q = qs[i]; const opts = shuffle(q.o.map((x, j) => ({ x, ok: j === 0 })));
+      app.innerHTML = `
+        <div class="top"><button class="x" id="quit">✕</button><div class="prog"><i style="width:${(i / qs.length) * 100}%"></i></div><span class="pc">${i + 1}/${qs.length}</span></div>
+        <div class="qbox exam-box">
+          <div class="qlabel">${esc(secJa[q.s])}</div>
+          ${q.p ? `<div class="exam-p">${esc(q.p)}</div>` : ''}
+          ${q.tts ? `<div class="qlabel km">${esc(T.examListen)}</div><button class="say-btn huge" id="exSay">🔊</button>` : ''}
+          <div class="exam-q">${esc(q.q)}</div>
+        </div>
+        <div class="choices one">${opts.map((c, j) => `<button class="choice" data-j="${j}">${esc(c.x)}</button>`).join('')}</div>
+        <div id="fb" class="fb"></div>`;
+      document.getElementById('quit').onclick = quit;
+      const say = document.getElementById('exSay');
+      if (say) { say.onclick = () => speak(q.tts, 0.9); setTimeout(() => { if (mode === 'exam') speak(q.tts, 0.9); }, 350); }
+      let answered = false;
+      app.querySelectorAll('.choice').forEach((el) => (el.onclick = () => {
+        if (answered) return; answered = true;
+        const right = !!opts[+el.dataset.j].ok;
+        app.querySelectorAll('.choice').forEach((b, j) => { if (opts[j].ok) b.classList.add('right'); else if (b === el) b.classList.add('wrong'); b.disabled = true; });
+        const d = day(); d.ans++; res[q.s][1]++;
+        if (right) { d.ok++; res[q.s][0]++; sfx.ok(); } else { wrong.push(q); sfx.ng(); }
+        S.examSeen = S.examSeen || {}; S.examSeen[q.id] = (S.examSeen[q.id] || 0) + 1;
+        save();
+        const fb = document.getElementById('fb');
+        fb.innerHTML = `<div class="${right ? 'good' : 'bad'} km">${right ? '⭕ ' + esc(T.correct) : '❌ ' + esc(T.wrong)}</div><button class="btn primary" id="nx">${esc(T.next)} ▶</button>`;
+        document.getElementById('nx').onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); if (++i < qs.length) ask(); else finish(); };
+        fb.scrollIntoView({ block: 'end', behavior: 'smooth' });
+      }));
+      window.scrollTo(0, 0);
+    };
+    const finish = () => {
+      const total = qs.length; const ok = total - wrong.length; const d = day();
+      S.exams = (S.exams || []).concat([{ d: todayStr(), ok, total, c: course(), lv }]).slice(-30);
+      if (!d.examXp) { d.examXp = 1; addXP(XP_EXAM); }
+      const part = (k) => `${res[k][0]}/${res[k][1]}`;
+      logEvent('exam', { game: 'exam', course: COURSES[course()].label, lv, score: ok, total, v: part('v'), g: part('g'), r: part('r'), l: part('l'), sec: Math.round((Date.now() - t0) / 1000), wrong: wrong.map((q) => q.id) });
+      checkBadges(); save(); sfx.win(); if (ok / total >= 0.7) confetti(ok === total ? 60 : 30);
+      mode = 'end';
+      app.innerHTML = `
+        <div class="result">
+          <div class="stars">📝</div>
+          <h2 class="km">${esc(T.result)} · ${COURSES[course()].label}</h2>
+          <div class="score">${ok} / ${total}</div>
+          <div class="exam-parts">${EXAM_SEC.map(([k, ja]) => `<div><small>${esc(ja)}</small><b>${part(k)}</b></div>`).join('')}</div>
+          <small class="km dim">📨 ${esc(T.examSent)}</small>
+          ${wrong.length ? `<section class="card exam-wrong"><h2 class="km">🎯 ${esc(T.examWrong)}</h2>${wrong.map((q) => `<div class="exam-w">${q.p ? `<small>${esc(q.p)}</small>` : ''}${q.tts ? `<small>🔊 ${esc(q.tts)}</small>` : ''}<span>${esc(q.q)}</span><b>⭕ ${esc(q.o[0])}</b></div>`).join('')}</section>` : ''}
+          <button class="btn primary" id="home">${esc(T.home)}</button>
+        </div>`;
+      document.getElementById('home').onclick = () => { mode = null; tab = 'home'; render(); };
+      window.scrollTo(0, 0);
+      if (pendingCard) { pendingCard = false; setTimeout(giveCarCard, 600); }
+    };
+    ask();
+  }
+
   // ---------- きろく ----------
   function renderRecord() {
     const t = todayStr();
@@ -1202,7 +1366,7 @@
     const cells = [];
     for (let i = 0; i < 28; i++) {
       const k = addDays(start, i); const d = S.days[k];
-      const cls = k > t ? 'future' : d && d.done ? 'done' : d && d.ans > 0 ? 'some' : 'none';
+      const cls = k > t ? 'future' : d && d.done ? 'done' : studied(k) ? 'some' : 'none';
       cells.push(`<div class="cal ${cls} ${k === t ? 'today' : ''}"><small>${+k.slice(8)}</small>${cls === 'done' ? '🏆' : cls === 'some' ? '✓' : ''}</div>`);
     }
     const weak = weakWords().slice(0, 8);
@@ -1269,7 +1433,7 @@
 
   // ---------- 起動 ----------
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.SNH = { S: () => S, snapshot, flush, nextUp, startGame }; // 確認用
+  window.SNH = { S: () => S, snapshot, flush, nextUp, startGame, setCourse, startExam, renderSelf }; // 確認用
   render();
   flushSoon();
   fetchCheers();
