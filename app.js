@@ -278,7 +278,8 @@
         if (rest.length) setTimeout(flush, 400);
       } else if (j && j.error === 'device') {
         // v9: シートに登録されたスマホ（最初の1台）ではない。記録はスマホにためておく
-        S.syncError = 'device'; save();
+        S.syncError = 'device'; if (S.auth) S.auth = null; save();   // v16: 登録がほかの端末に移った → もう一度ログイン
+        if (!mode) render();
       } else { retryLater(); }
     } catch (e) { retryLater(); /* 圏外など。次にまとめて送る */ } finally { clearTimeout(tmo); flushing = false; syncLabel(); }
   }
@@ -408,6 +409,7 @@
     tabbar.querySelectorAll('button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
   }
   function render() {
+    if (needLogin()) { if (!mode && !document.getElementById('lgId')) renderLogin(); if (!mode) return; }   // v16: 名鑑と同じ ID・パスワードで入る
     if (!S.welcomed) { if (!document.getElementById('wName')) renderWelcome(); return; }
     if (mode) return; // 進行中の画面はそのまま
     renderTabs();
@@ -417,6 +419,60 @@
     else renderSettings();
     syncLabel();
     if (pendingCard) { pendingCard = false; setTimeout(giveCarCard, 500); }
+  }
+
+  // ---------- v16: ログイン（スタッフ名鑑と同じ ID・パスワード・2026-12-09 Daisuke） ----------
+  // 文言（ID សម្រាប់ចូល／ពាក្យសម្ងាត់／ចូល／ចូលមិនបាន…）は、名鑑のログイン画面と同じもの（校閲ずみ）をそのまま使う
+  function needLogin() { return !!(CFG.SUPA_URL && CFG.SUPA_ANON && CFG.GAS_URL) && !S.auth; }
+  function renderLogin() {
+    tabbar.style.display = 'none';
+    app.innerHTML = `
+      <div class="welcome login">
+        <div class="logo">⚔️</div>
+        <h1>SAMURAI<br>NIHONGO</h1>
+        <label class="km lbl" for="lgId">ID សម្រាប់ចូល <small>ログインID</small></label>
+        <input id="lgId" maxlength="40" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+        <label class="km lbl" for="lgPw">ពាក្យសម្ងាត់ <small>パスワード</small></label>
+        <input id="lgPw" type="password" maxlength="80" autocomplete="current-password">
+        <p class="km lg-err" id="lgErr"></p>
+        <button class="btn primary" id="lgGo">ចូល ▶ <small>ログイン</small></button>
+        <p class="lg-note">STAFF（スタッフ名鑑）と同じ ID・パスワードです。</p>
+      </div>`;
+    const go = document.getElementById('lgGo'), err = document.getElementById('lgErr');
+    const run = async () => {
+      const id = (document.getElementById('lgId').value || '').trim().toLowerCase(), pw = document.getElementById('lgPw').value || '';
+      if (!id || !pw || go.disabled) return;
+      go.disabled = true; err.textContent = '…';
+      const out = await signIn(id, pw);
+      if (out === 'ok') { sfx.win(); render(); flush(); return; }
+      go.disabled = false;
+      err.textContent = out === 'bad' ? 'ចូលមិនបាន។ សូមពិនិត្យ ID និងពាក្យសម្ងាត់។'
+        : out === 'member' ? '✕ この ID は日本語アプリの対象ではありません / This ID is not set up for NIHONGO'
+        : '📶 ✕ つながりません。もう一度 / No connection. Try again';
+    };
+    go.onclick = run;
+    document.getElementById('lgPw').onkeydown = (e) => { if (e.key === 'Enter') run(); };
+  }
+  /** 'ok' / 'bad'（ID かパスワードがちがう）/ 'member'（日本語アプリの人ではない）/ 'net'。パスワードと通行証は、スマホに残さない */
+  async function signIn(id, pw) {
+    const ctl = new AbortController();
+    const tmo = setTimeout(() => ctl.abort(), 25000);
+    try {
+      const email = id.includes('@') ? id : id + '@' + (CFG.EMAIL_DOMAIN || 'staff.samurai-motors.invalid');
+      const r = await fetch(CFG.SUPA_URL + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: CFG.SUPA_ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: pw }), signal: ctl.signal });
+      if (r.status === 400 || r.status === 401 || r.status === 422) return 'bad';
+      if (!r.ok) return 'net';
+      const a = await r.json();
+      if (!a || !a.access_token) return 'net';
+      const g = await fetch(CFG.GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'login', key: CFG.APP_KEY, dev: S.device, token: a.access_token }), signal: ctl.signal });
+      const j = await g.json();
+      if (!j || !j.ok) return j && j.error === 'member' ? 'member' : 'net';
+      S.auth = { id: String(j.loginId || id).slice(0, 20), staffId: String(j.staffId || '').slice(0, 20), at: Date.now() };
+      if (!S.name) S.name = S.auth.id.charAt(0).toUpperCase() + S.auth.id.slice(1);
+      S.welcomed = true; S.syncError = ''; save();
+      if (j.course) setCourse(j.course);
+      return 'ok';
+    } catch (e) { return 'net'; } finally { clearTimeout(tmo); }
   }
 
   // ---------- はじめての画面 ----------

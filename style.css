@@ -161,6 +161,12 @@ input { width: 100%; font: inherit; font-size: 18px; padding: 12px; border-radiu
 .welcome h1 { font-family: 'Bungee', var(--jp); color: var(--gold); font-size: 34px; line-height: 1.1; margin: 6px 0 14px; }
 .welcome .big { font-size: 18px; font-weight: 700; }
 .welcome .lbl { margin-top: 18px; }
+/* v16: ログイン（名鑑と同じ ID・パスワード） */
+.login .lbl { text-align: left; margin-bottom: 6px; }
+.login small { font-family: var(--jp); font-size: 11px; opacity: .65; font-weight: 500; margin-left: 4px; }
+.login .lg-err { color: #ff9c9c; font-size: 14px; min-height: 1.6em; margin: 12px 0 4px; }
+.login .lg-note { font-family: var(--jp); font-size: 11.5px; color: var(--dim); margin-top: 14px; }
+.login .btn[disabled] { opacity: .55; }
 
 /* タブ */
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: rgba(11,13,20,.96); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); backdrop-filter: blur(10px); z-index: 10; }
