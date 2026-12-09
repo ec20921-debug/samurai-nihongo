@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const CFG = window.SNH_CONFIG || {};
-  const VERSION = '1.5.0'; // v15: コース（N5/N4）・自分の勉強の記録・力だめし ／ v11: 15分/30分・つづける・遊び4つ・濁音・エール（v9: N5 への道・カタカナ・車カード・端末の登録）
+  const VERSION = '1.7.0'; // v15: コース（N5/N4）・自分の勉強の記録・力だめし ／ v11: 15分/30分・つづける・遊び4つ・濁音・エール（v9: N5 への道・カタカナ・車カード・端末の登録）
   const LS_KEY = 'snh_state_v1';
   const Q_KEY = 'snh_queue_v1';
   const app = document.getElementById('app');
@@ -1480,7 +1480,11 @@
         <small class="dim">${S.lastSync ? new Date(S.lastSync).toLocaleString() : ''}</small>
         ${CFG.GAS_URL ? '<button class="btn small" id="sendNow">⤴︎ SYNC</button>' : ''}
       </section>
+      <section class="card">
+        <button class="btn small" id="uiLang">${UI_JA ? '🇰🇭 Khmer（クメール語にもどす）' : '🇯🇵 日本語で見る（管理者用）'}</button>
+      </section>
       <p class="dim center">SAMURAI NIHONGO v${VERSION}</p>`;
+    document.getElementById('uiLang').onclick = toggleUiLang;   // v17: 画面のことばを日本語で見る
     document.getElementById('nmSave').onclick = () => { S.name = document.getElementById('nm').value.trim().slice(0, 20); save(); sfx.ok(); toast('✓'); };
     document.getElementById('snd').onclick = () => { S.sound = !S.sound; save(); render(); };
     document.getElementById('vt').onclick = () => { pickVoice(); speak('こんにちは。いっしょに にほんごを べんきょう しましょう。'); document.getElementById('vmsg').textContent = jaVoice || !('speechSynthesis' in window) ? (jaVoice ? jaVoice.name : T.noVoice) : ''; };
