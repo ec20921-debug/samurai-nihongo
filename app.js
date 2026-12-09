@@ -437,6 +437,7 @@
         <p class="km lg-err" id="lgErr"></p>
         <button class="btn primary" id="lgGo">ចូល ▶ <small>ログイン</small></button>
         <p class="lg-note">STAFF（スタッフ名鑑）と同じ ID・パスワードです。</p>
+        <p class="km lg-note">បើចូលមិនបាន ឬបានចាកចេញហើយ សូមសួរលោក Suzuki។<br><small>ログインできないとき・ログアウトしてしまったときは、鈴木に聞いてください。</small></p>
       </div>`;
     const go = document.getElementById('lgGo'), err = document.getElementById('lgErr');
     const run = async () => {
