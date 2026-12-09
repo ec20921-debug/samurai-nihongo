@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const CFG = window.SNH_CONFIG || {};
-  const VERSION = '1.8.0'; // v19: N3 コース ／ v15: コース（N5/N4）・自分の勉強の記録・力だめし ／ v11: 15分/30分・つづける・遊び4つ・濁音・エール（v9: N5 への道・カタカナ・車カード・端末の登録）
+  const VERSION = '1.9.0'; // v20: 乗り物の必要 XP を引き上げ（上がった人は下げない）／ v19: N3 コース ／ v15: コース（N5/N4）・自分の勉強の記録・力だめし ／ v11: 15分/30分・つづける・遊び4つ・濁音・エール（v9: N5 への道・カタカナ・車カード・端末の登録）
   const LS_KEY = 'snh_state_v1';
   const Q_KEY = 'snh_queue_v1';
   const app = document.getElementById('app');
@@ -33,11 +33,13 @@
 
   // ---------- 状態 ----------
   function blank() {
-    return { v: 1, device: 'dev-' + uid(), name: '', created: Date.now(), xp: 0, days: {}, cards: {}, lesson: 0, kanaRows: 0, badges: {}, real: 0, sound: true, lastSync: 0, menuPerfect: false };
+    return { v: 1, device: 'dev-' + uid(), name: '', created: Date.now(), xp: 0, days: {}, cards: {}, lesson: 0, kanaRows: 0, badges: {}, real: 0, sound: true, lastSync: 0, menuPerfect: false, beltKeep: 0 };
   }
   let S;
   try { S = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch (e) { S = null; }
   if (!S || S.v !== 1) S = blank();
+  // v20: 必要 XP を引き上げた。前の数字でもう上がっていた人は下げない（その段を覚えておく・1回だけ）
+  if (S.beltKeep == null) { let k = 0; BELTS_OLD_XP.forEach((x, j) => { if ((+S.xp || 0) >= x) k = j; }); S.beltKeep = k; }
   S = Object.assign(blank(), S);
   function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { /* 容量不足など */ } }
   save();
@@ -70,7 +72,7 @@
     Object.keys(S.days).filter(studied).sort().forEach((k) => { run = prev && addDays(prev, 1) === k ? run + 1 : 1; best = Math.max(best, run); prev = k; });
     return best;
   }
-  function beltIdx(xp = S.xp) { let i = 0; BELTS.forEach((b, j) => { if (xp >= b[0]) i = j; }); return i; }
+  function beltIdx(xp = S.xp) { let i = 0; BELTS.forEach((b, j) => { if (xp >= b[0]) i = j; }); return Math.max(i, Math.min(Math.floor(+S.beltKeep) || 0, BELTS.length - 1)); } // v20: 小数・文字が入っても落ちないように整数にする
 
   // ---------- おぼえ直し（箱） ----------
   function card(id) { if (!S.cards[id]) S.cards[id] = { i: 0, b: 0, due: '', s: 0, c: 0, w: 0, last: '' }; return S.cards[id]; }
@@ -511,7 +513,7 @@
   function renderHome() {
     const d = day(); const m = d.m; const st = streak();
     const bi = beltIdx(); const b = BELTS[bi]; const nb = BELTS[bi + 1];
-    const pct = nb ? Math.round(((S.xp - b[0]) / (nb[0] - b[0])) * 100) : 100;
+    const pct = nb ? Math.max(0, Math.min(100, Math.round((S.xp >= b[0] ? (S.xp - b[0]) / (nb[0] - b[0]) : S.xp / nb[0]) * 100))) : 100; // v20: 前の数字で上がった人は、次の乗り物までを 0 から数える
     const lesson = LESSONS[S.lesson];
     const real = todaysReal();
     const kata = inKata();
