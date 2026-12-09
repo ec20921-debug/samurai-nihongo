@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const CFG = window.SNH_CONFIG || {};
-  const VERSION = '1.7.0'; // v15: コース（N5/N4）・自分の勉強の記録・力だめし ／ v11: 15分/30分・つづける・遊び4つ・濁音・エール（v9: N5 への道・カタカナ・車カード・端末の登録）
+  const VERSION = '1.8.0'; // v19: N3 コース ／ v15: コース（N5/N4）・自分の勉強の記録・力だめし ／ v11: 15分/30分・つづける・遊び4つ・濁音・エール（v9: N5 への道・カタカナ・車カード・端末の登録）
   const LS_KEY = 'snh_state_v1';
   const Q_KEY = 'snh_queue_v1';
   const app = document.getElementById('app');
@@ -48,11 +48,13 @@
     return S.days[ds];
   }
   const studied = (ds) => !!(S.days[ds] && (S.days[ds].ans > 0 || S.days[ds].self > 0)); // v15: アプリの外の勉強を記録した日も「やった日」
-  // v15: コース（N5 / N4）。シートの「人」タブの「コース」列で決まり、記録を送った返事で届く
-  const course = () => (S.course === 'n4' ? 'n4' : 'n5');
+  // v15: コース（N5 / N4・v19: N3）。シートの「人」タブの「コース」列で決まり、記録を送った返事で届く
+  const hasCourse = (c) => Object.prototype.hasOwnProperty.call(COURSES, c);
+  const course = () => (hasCourse(S.course) ? S.course : 'n5');
+  const ownStudy = () => course() !== 'n5';   // N4・N3 の人＝勉強の本体はアプリの外（33週の地図は出さない）
   function setCourse(c) {
     c = String(c || '').toLowerCase();
-    if ((c !== 'n4' && c !== 'n5') || S.course === c) return;
+    if (!hasCourse(c) || S.course === c) return;
     S.course = c; save();
     if (!mode && S.welcomed) render();
   }
@@ -513,7 +515,7 @@
     const lesson = LESSONS[S.lesson];
     const real = todaysReal();
     const kata = inKata();
-    const n4 = course() === 'n4';
+    const n4 = ownStudy();   // v19: N3 も同じホーム
     const rows = [
       [0, '📖', T.m1, lesson ? `${lesson.t}` : T.allLessonsDone, lesson ? lesson.tk : '', 'lesson'],
       [1, '🔁', T.m2, 'ふくしゅう', '', 'review'],
@@ -538,7 +540,7 @@
         </div>
       </header>
       ${cheerCard()}
-      ${n4 ? n4GoalCard() + studyCard() : ''}
+      ${n4 ? goalCard() + studyCard() : ''}
       <section class="card t30 ${d.t15 ? 'ok' : ''}" id="t30">${t30Inner()}</section>
       <button class="btn primary contbtn" id="contBtn">▶ ${esc(T.cont)}</button>
       <button class="btn endbtn" id="endBtn">🏁 <span class="km">${esc(T.endBtn)}</span></button>
@@ -562,7 +564,7 @@
       </section>
       ${n4 ? '' : roadCard()}
       <section class="card goal">
-        <div class="km">🎌 ${esc(n4 ? T.goalN4 : T.goal)}</div>
+        <div class="km">🎌 ${esc(n4 ? goalText() : T.goal)}</div>
         <small class="dim">かな ${learnedKana().length}/${KANA.length} · ことば ${learnedWords().length}/${WORDS.length} · レッスン ${Math.min(S.lesson, LESSONS.length)}/${LESSONS.length}</small>
       </section>
       <p class="km note">${esc(T.offlineNote)}</p>
@@ -1272,9 +1274,12 @@
   // Daisuke「教材はそれぞれのもの。各自で取り組む。アプリでは、どういう状況かが遠隔でわかるように」
   // =====================================================================
   function selfMin7() { const t = todayStr(); let n = 0; for (let i = 0; i < 7; i++) n += (S.days[addDays(t, -i)] || {}).self || 0; return n; }
-  function n4GoalCard() {
-    return `<div class="goalbar">🏆 JLPT N4 — ${COURSES.n4.exam.replace(/-/g, '/')} · ⏳ ${daysToExam()} <small class="km">${esc(T.daysLeft)}</small></div>`;
+  function goalCard() {
+    const c = COURSES[course()];
+    return `<div class="goalbar">🏆 JLPT ${c.label} — ${c.exam.replace(/-/g, '/')} · ⏳ ${daysToExam()} <small class="km">${esc(T.daysLeft)}</small></div>`;
   }
+  // v19: 目標の文は N4 の校閲ずみの文の級だけを入れかえる（新しいクメール語は足さない）
+  function goalText() { return String(T.goalN4).replace('N4', COURSES[course()].label); }
   function studyCard() {
     const ex = (S.exams || []).slice(-1)[0];
     return `<section class="card study">
@@ -1325,7 +1330,7 @@
   }
 
   // ---------- 📝 力だめし（その人の級の短いテスト。問題は日本語だけ＝本番と同じ）----------
-  function examLv() { if (course() === 'n4') return 0; const w = weekNo(); return w < 9 ? 1 : w < 17 ? 2 : 3; }
+  function examLv() { if (ownStudy()) return 0; const w = weekNo(); return w < 9 ? 1 : w < 17 ? 2 : 3; }
   function examPick() {
     const lv = examLv(); const bank = EXAM_BANK[course()]; const seen = S.examSeen || {};
     const out = [];
