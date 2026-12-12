@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const CFG = window.SNH_CONFIG || {};
-  const VERSION = '1.9.0'; // v20: 乗り物の必要 XP を引き上げ（上がった人は下げない）／ v19: N3 コース ／ v15: コース（N5/N4）・自分の勉強の記録・力だめし ／ v11: 15分/30分・つづける・遊び4つ・濁音・エール（v9: N5 への道・カタカナ・車カード・端末の登録）
+  const VERSION = '1.10.0'; // v22: 力だめし・スピード・マッチ・かきとり・会話も1問ずつ記録（どれをまちがえたか分かるように）／ v20: 乗り物の必要 XP を引き上げ（上がった人は下げない）／ v19: N3 コース ／ v15: コース（N5/N4）・自分の勉強の記録・力だめし ／ v11: 15分/30分・つづける・遊び4つ・濁音・エール（v9: N5 への道・カタカナ・車カード・端末の登録）
   const LS_KEY = 'snh_state_v1';
   const Q_KEY = 'snh_queue_v1';
   const app = document.getElementById('app');
@@ -914,6 +914,7 @@
       app.querySelectorAll('.choice').forEach((el) => (el.onclick = () => {
         if (done || over) return; done = true;
         const right = opts[+el.dataset.j] === cur; const d = day(); d.ans++; n++;
+        logEvent('answer', { game: 'rush', qtype: 'rush', id: cur.id, jp: cur.q, ok: right ? 1 : 0, xp: right ? 3 : 0 });   // v22: 1問ずつ
         if (right) { d.ok++; score++; combo++; maxCombo = Math.max(maxCombo, combo); addXP(3); gained += 3; sfx.ok(); el.classList.add('right'); }
         else { combo = 0; card(cur.id).w++; sfx.ng(); el.classList.add('wrong'); app.querySelectorAll('.choice')[opts.indexOf(cur)].classList.add('right'); }
         save();
@@ -951,6 +952,7 @@
       const [a, b] = open; open = [];
       if (cards[a].k === cards[b].k && cards[a].jp !== cards[b].jp) {
         found++; const d = day(); d.ans++; d.ok++; addXP(5); gained += 5; sfx.ok();
+        { const it = items.find((x) => x.id === cards[a].k); logEvent('answer', { game: 'match', qtype: 'match', id: cards[a].k, jp: it ? it.q : '', ok: 1, xp: 5 }); }   // v22: 1組ずつ
         els[a].classList.add('ok'); els[b].classList.add('ok');
         document.getElementById('mbar').style.width = (found / items.length) * 100 + '%';
         save();
@@ -1030,6 +1032,7 @@
         if (passed || mode !== 'write') return;
         const r = judge(); if (!r.any) return;
         const fb = document.getElementById('wfb'); const d = day(); d.ans++;
+        logEvent('answer', { game: 'write', qtype: 'write', id: k.id, jp: k.c, ok: r.cover >= 0.5 && r.spill <= 0.5 ? 1 : 0, xp: r.cover >= 0.5 && r.spill <= 0.5 ? 5 : 0 });   // v22: 1回ずつ
         if (r.cover >= 0.5 && r.spill <= 0.5) {
           passed = true; d.ok++; stars++; card(k.id).c++; addXP(5); gained += 5; sfx.ok(); speak(k.c, 0.7);
           fb.textContent = '⭕'; fb.className = 'wfb show ok'; save();
@@ -1075,6 +1078,7 @@
         done = true; el.classList.add('right'); sfx.ok(); speak(ttsOf(ans));
         const d = day(); d.ans++;
         if (first) { d.ok++; ok++; addXP(10); gained += 10; }
+        logEvent('answer', { game: 'kaiwa', qtype: 'kaiwa', id: ans.id, jp: fill(ans.jp), ok: first ? 1 : 0, xp: first ? 10 : 0, title: sc.t });   // v22: 1問ずつ（1回でえらべなかった＝×）
         save();
         app.querySelectorAll('.choice').forEach((b) => { b.disabled = true; });
         document.getElementById('fb').innerHTML = `
@@ -1362,7 +1366,7 @@
     let i = 0;
     const secJa = Object.fromEntries(EXAM_SEC);
     const ask = () => {
-      const q = qs[i]; const opts = shuffle(q.o.map((x, j) => ({ x, ok: j === 0 })));
+      const q = qs[i]; const opts = shuffle(q.o.map((x, j) => ({ x, ok: j === 0 }))); const qt0 = Date.now();
       app.innerHTML = `
         <div class="top"><button class="x" id="quit">✕</button><div class="prog"><i style="width:${(i / qs.length) * 100}%"></i></div><span class="pc">${i + 1}/${qs.length}</span></div>
         <div class="qbox exam-box">
@@ -1385,6 +1389,8 @@
         if (right) { d.ok++; res[q.s][0]++; sfx.ok(); } else { wrong.push(q); sfx.ng(); }
         S.examSeen = S.examSeen || {}; S.examSeen[q.id] = (S.examSeen[q.id] || 0) + 1;
         save();
+        // v22: 1問ずつ記録する（途中でやめても、どの問題をまちがえたかが日本に届く）。ans＝正しい答え・sec＝v/g/r/l
+        logEvent('answer', { game: 'exam', qtype: q.s, id: q.id, jp: q.q || q.tts || '', ok: right ? 1 : 0, ms: Date.now() - qt0, xp: 0, ans: String(q.o[0]).slice(0, 80), sec: q.s, course: COURSES[course()].label, q: String(q.q || q.tts || '').slice(0, 120) });
         const fb = document.getElementById('fb');
         fb.innerHTML = `<div class="${right ? 'good' : 'bad'} km">${right ? '⭕ ' + esc(T.correct) : '❌ ' + esc(T.wrong)}</div><button class="btn primary" id="nx">${esc(T.next)} ▶</button>`;
         document.getElementById('nx').onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); if (++i < qs.length) ask(); else finish(); };
