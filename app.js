@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const CFG = window.SNH_CONFIG || {};
-  const VERSION = '1.13.0'; // v25: 標準の声を声B（yamato）に／ v24: 新しい声をはじめから使う（⚙️で「ふつう」にもどせる）／ v23: 新しい声（chibi-tts）のお試し（⚙️で選んだスマホだけ）／ v22: 力だめし・スピード・マッチ・かきとり・会話も1問ずつ記録（どれをまちがえたか分かるように）／ v20: 乗り物の必要 XP を引き上げ（上がった人は下げない）／ v19: N3 コース ／ v15: コース（N5/N4）・自分の勉強の記録・力だめし ／ v11: 15分/30分・つづける・遊び4つ・濁音・エール（v9: N5 への道・カタカナ・車カード・端末の登録）
+  const VERSION = '1.14.0'; // v26: 新しい声の速さ（標準ゆっくり、⚙️でふつうも）／ v25: 標準の声を声B（yamato）に／ v24: 新しい声をはじめから使う（⚙️で「ふつう」にもどせる）／ v23: 新しい声（chibi-tts）のお試し（⚙️で選んだスマホだけ）／ v22: 力だめし・スピード・マッチ・かきとり・会話も1問ずつ記録（どれをまちがえたか分かるように）／ v20: 乗り物の必要 XP を引き上げ（上がった人は下げない）／ v19: N3 コース ／ v15: コース（N5/N4）・自分の勉強の記録・力だめし ／ v11: 15分/30分・つづける・遊び4つ・濁音・エール（v9: N5 への道・カタカナ・車カード・端末の登録）
   const LS_KEY = 'snh_state_v1';
   const Q_KEY = 'snh_queue_v1';
   const app = document.getElementById('app');
@@ -1511,15 +1511,17 @@
   }
   // v23: 新しい声（chibi-tts）のお試しの切り替え。クメール語は Claude訳・未確認（docs/khmer_check_tts.md で Panha さんに確認）
   const TV = UI_JA
-    ? { title: '新しい日本語の声（AI）', std: 'ふつう', a: '声A（mio）', b: '声B（yamato）', loading: '新しい声を読みこみ中…（最初の1回だけ約10MB）', ready: '新しい声の準備ができました', failed: 'このスマホでは新しい声が使えません。ふつうの声で読みます' }
-    : { title: 'សំឡេងជប៉ុនថ្មី (AI)', std: 'ធម្មតា', a: 'សំឡេង A (mio)', b: 'សំឡេង B (yamato)', loading: 'កំពុងទាញយកសំឡេងថ្មី… (តែលើកទីមួយ ប្រហែល 10MB)', ready: 'សំឡេងថ្មីរួចរាល់ហើយ', failed: 'ទូរស័ព្ទនេះមិនអាចប្រើសំឡេងថ្មីបានទេ។ នឹងប្រើសំឡេងធម្មតា' };
+    ? { title: '新しい日本語の声（AI）', pace: '話す速さ', slow: 'ゆっくり', normal: 'ふつう', std: 'ふつう', a: '声A（mio）', b: '声B（yamato）', loading: '新しい声を読みこみ中…（最初の1回だけ約10MB）', ready: '新しい声の準備ができました', failed: 'このスマホでは新しい声が使えません。ふつうの声で読みます' }
+    : { title: 'សំឡេងជប៉ុនថ្មី (AI)', pace: 'ល្បឿននិយាយ', slow: 'យឺតៗ', normal: 'ធម្មតា', std: 'ធម្មតា', a: 'សំឡេង A (mio)', b: 'សំឡេង B (yamato)', loading: 'កំពុងទាញយកសំឡេងថ្មី… (តែលើកទីមួយ ប្រហែល 10MB)', ready: 'សំឡេងថ្មីរួចរាល់ហើយ', failed: 'ទូរស័ព្ទនេះមិនអាចប្រើសំឡេងថ្មីបានទេ។ នឹងប្រើសំឡេងធម្មតា' };
   function voiceRow() {
     if (!window.SNH_TTS) return '';
     const cur = window.SNH_TTS.get();
     const b = (v, label) => `<button class="btn small${cur === v ? ' primary' : ''}" data-tv="${v}">${cur === v ? '✓ ' : ''}${esc(label)}</button>`;
     return `<div class="setrow"><span class="km">🗣️ ${esc(TV.title)}</span></div>
         <div class="tv-row">${b('std', TV.std)}${b('mio', TV.a)}${b('yamato', TV.b)}</div>
-        <p class="km dim" id="tvmsg"></p>`;
+        <p class="km dim" id="tvmsg"></p>
+        ${cur === 'std' ? '' : `<div class="setrow"><span class="km">🐢 ${esc(TV.pace)}</span></div>
+        <div class="tv-row">${['slow', 'normal'].map((p) => `<button class="btn small${window.SNH_TTS.getPace() === p ? ' primary' : ''}" data-tp="${p}">${window.SNH_TTS.getPace() === p ? '✓ ' : ''}${esc(TV[p])}</button>`).join('')}</div>`}`;
   }
   function bindVoiceRow() {
     if (!window.SNH_TTS) return;
@@ -1527,6 +1529,9 @@
     app.querySelectorAll('[data-tv]').forEach((el) => (el.onclick = () => {
       window.SNH_TTS.set(el.dataset.tv); render();
       window.SNH_TTS.load().then(() => { if (window.SNH_TTS.get() !== 'std') speak('こんにちは。いっしょに にほんごを べんきょう しましょう。'); });
+    }));
+    app.querySelectorAll('[data-tp]').forEach((el) => (el.onclick = () => {
+      window.SNH_TTS.setPace(el.dataset.tp); render(); speak('こんにちは。いっしょに にほんごを べんきょう しましょう。');
     }));
     msg(); window.SNH_TTS.on(msg);
   }

@@ -88,7 +88,7 @@ label{font-size:14px}
     let sp; try { sp = await load(); } catch (e) { return; }
     const t0 = performance.now();
     const t = text.trim().replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1');
-    const { audio: a, sampleRate } = sp.speak(t, { voice, speed: slow.checked ? 0.65 : 1 });
+    const { audio: a, sampleRate } = sp.speak(t, { voice, speed: slow.checked ? 0.52 : 0.8 }); // アプリと同じ：標準は少しゆっくり（0.8）
     const ms = Math.round(performance.now() - t0);
     audio.pause(); audio.src = wavUrl(a, sampleRate); audio.play().catch(() => {});
     st.textContent = `新しい声（${voice}）：${(a.length / sampleRate).toFixed(1)}秒の声を ${ms}ミリ秒で作りました`;
@@ -98,8 +98,8 @@ label{font-size:14px}
     const box = document.createElement('div'); box.className = 'bt';
     const mk = (label, cls, fn) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.addEventListener('click', () => fn(getText())); box.appendChild(b); };
     mk('今の声', '', speakStd);
-    mk('新しい声 A（mio）', 'n', (t) => speakNew(t, 'mio'));
     mk('新しい声 B（yamato）', 'n', (t) => speakNew(t, 'yamato'));
+    mk('新しい声 A（mio）', '', (t) => speakNew(t, 'mio'));
     return box;
   };
   const list = document.getElementById('list');

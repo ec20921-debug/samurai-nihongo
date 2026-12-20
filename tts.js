@@ -14,6 +14,12 @@
   // v24: はじめから新しい声（声A mio）。⚙️で「ふつう」を選んだスマホだけ今の声（2026-12-20 Daisuke「新しい声に変えていいよ」）
   // v25: 標準を声B（yamato）に（2026-12-20 Daisuke「ヤマトの声にしよう」「全部」）。v24 で声Aを選んでいたスマホも一度だけ声Bに切り替える
   const DEFAULT = 'yamato';
+  // v26: 話す速さ（2026-12-20 Daisuke「もう少しゆっくり…早すぎて聞き取れないかも」）。標準は「ゆっくり」（0.8倍）、⚙️で「ふつう」も選べる
+  // chibi-tts の speed は音の長さだけを変える（声の高さは変わらない）。speed 0.8 ＝ 1.25倍の長さ
+  const PACE_KEY = 'snh_tts_pace';
+  const PACES = { slow: 0.8, normal: 1 };
+  const getPace = () => { try { return localStorage.getItem(PACE_KEY) === 'normal' ? 'normal' : 'slow'; } catch (e) { return 'slow'; } };
+  const setPace = (p) => { try { localStorage.setItem(PACE_KEY, p === 'normal' ? 'normal' : 'slow'); } catch (e) { /* noop */ } };
   try { if (!localStorage.getItem('snh_tts_v25')) { if (localStorage.getItem(KEY) === 'mio') localStorage.setItem(KEY, 'yamato'); localStorage.setItem('snh_tts_v25', '1'); } } catch (e) { /* noop */ }
   const get = () => { let v = null; try { v = localStorage.getItem(KEY); } catch (e) { /* noop */ } if (v === 'std') return 'std'; return VOICES.includes(v) ? v : DEFAULT; };
   const set = (v) => { try { localStorage.setItem(KEY, VOICES.includes(v) ? v : 'std'); } catch (e) { /* noop */ } };
@@ -62,7 +68,7 @@
     // わかち書きのスペース（例「わたしの なまえは」）はふつうの日本語の文にもどしてから読む（間があきすぎないように）
     const t = String(text || '').trim().replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1'); if (!t) return true;
     try {
-      const speed = Math.max(0.5, Math.min(1.3, rate / 0.85));
+      const speed = Math.max(0.5, Math.min(1.3, (rate / 0.85) * PACES[getPace()]));
       const { audio: a, sampleRate } = speaker.speak(t, { voice: v, speed });
       stop(); if (lastUrl) URL.revokeObjectURL(lastUrl);
       lastUrl = wavUrl(a, sampleRate);
@@ -72,6 +78,6 @@
     } catch (e) { console.warn('chibi-tts speak', e); return false; } // 例: ひらがな1文字や記号だけの文
   }
 
-  window.SNH_TTS = { VOICES, get, set: (v) => { set(v); if (v !== 'std') load(); }, load, speak, unlock, stop, state: () => state, on: (f) => listeners.push(f) };
+  window.SNH_TTS = { VOICES, get, getPace, setPace, set: (v) => { set(v); if (v !== 'std') load(); }, load, speak, unlock, stop, state: () => state, on: (f) => listeners.push(f) };
   if (get() !== 'std') load();
 })();
