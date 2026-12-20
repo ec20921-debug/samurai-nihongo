@@ -1,6 +1,6 @@
 // SAMURAI NIHONGO service worker — 本体をスマホに保存して、電波がなくても開けるようにする
-const CACHE = 'snh-v24';
-const SHELL = ['./', './index.html', './style.css?v=24', './app.js?v=24', './data.js?v=24', './road.js?v=24', './exam.js?v=24', './i18n_ja.js?v=24', './tts.js?v=24', './config.js?v=24', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './cars/car0.webp?v=1', './cars/car1.webp?v=1', './cars/car2.webp?v=1', './cars/car3.webp?v=1', './cars/car4.webp?v=1', './cars/car5.webp?v=1', './cars/car6.webp?v=1', './cars/car7.webp?v=1'];
+const CACHE = 'snh-v25';
+const SHELL = ['./', './index.html', './style.css?v=25', './app.js?v=25', './data.js?v=25', './road.js?v=25', './exam.js?v=25', './i18n_ja.js?v=25', './tts.js?v=25', './config.js?v=25', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './cars/car0.webp?v=1', './cars/car1.webp?v=1', './cars/car2.webp?v=1', './cars/car3.webp?v=1', './cars/car4.webp?v=1', './cars/car5.webp?v=1', './cars/car6.webp?v=1', './cars/car7.webp?v=1'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

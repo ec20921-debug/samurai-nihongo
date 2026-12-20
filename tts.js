@@ -1,7 +1,7 @@
 // SAMURAI NIHONGO v23 — 新しい読み上げ（chibi-tts）のお試し
 // chibi-tts: 逆瀬川さん（simulacra-inc）の、ブラウザの中だけで動く日本語の読み上げAI（Apache-2.0）。
 //   https://github.com/simulacra-inc/chibi-runtime  / 声のデータ: https://huggingface.co/simulacra-inc/chibi-tts
-// ・v24 から、はじめは新しい声（声A mio）。⚙️（設定）で「ふつう」を選ぶと今のスマホの声にもどる。
+// ・v25 から、はじめは新しい声（声B yamato）。⚙️（設定）で「ふつう」を選ぶと今のスマホの声にもどる。
 // ・新しい声は最初の1回だけ約10MBを読みこみ、スマホに保存（2回目から通信なし）。読む文はどこにも送らない。
 // ・読みこみ中・失敗したとき・日本語でない文のときは、いままでのふつうの声で読む（止まらない）。
 // ・切り替えはそのスマホだけ（localStorage 'snh_tts'）。記録やシートには関係しない。
@@ -12,7 +12,9 @@
   const LIB = 'https://cdn.jsdelivr.net/npm/chibi-runtime@0.1.0/js/tts.mjs'; // 版を固定
   const VOICES = ['mio', 'yamato'];
   // v24: はじめから新しい声（声A mio）。⚙️で「ふつう」を選んだスマホだけ今の声（2026-12-20 Daisuke「新しい声に変えていいよ」）
-  const DEFAULT = 'mio';
+  // v25: 標準を声B（yamato）に（2026-12-20 Daisuke「ヤマトの声にしよう」「全部」）。v24 で声Aを選んでいたスマホも一度だけ声Bに切り替える
+  const DEFAULT = 'yamato';
+  try { if (!localStorage.getItem('snh_tts_v25')) { if (localStorage.getItem(KEY) === 'mio') localStorage.setItem(KEY, 'yamato'); localStorage.setItem('snh_tts_v25', '1'); } } catch (e) { /* noop */ }
   const get = () => { let v = null; try { v = localStorage.getItem(KEY); } catch (e) { /* noop */ } if (v === 'std') return 'std'; return VOICES.includes(v) ? v : DEFAULT; };
   const set = (v) => { try { localStorage.setItem(KEY, VOICES.includes(v) ? v : 'std'); } catch (e) { /* noop */ } };
   try { const q = new URLSearchParams(location.search).get('tts'); if (q) set(q); } catch (e) { /* noop */ }
