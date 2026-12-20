@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>声の聞きくらべ（お試し）</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0d14);--ink:light-dark(#14161a,#eef0f5);--line:light-dark(#d9dce3,#2a2f3d);--acc:#e8a93a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;padding:16px;max-width:720px;margin-inline:auto}
+h1{font-size:24px;margin:8px 0 4px}
+p{margin:6px 0}
+.dim{opacity:.7;font-size:14px}
+#st{padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:12px 0}
+.row{border-top:1px solid var(--line);padding:12px 0}
+.jp{font-size:20px;font-weight:700;margin-bottom:6px}
+.bt{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:15px;padding:10px 14px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit}
+button.n{background:var(--acc);color:#1b1305;border:0;font-weight:700}
+button:disabled{opacity:.4}
+textarea{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit}
+label{font-size:14px}
+</style>
+</head>
+<body>
+<h1>声の聞きくらべ（お試し）</h1>
+<p>同じ文を「今の声（スマホの読み上げ）」と「新しい声（chibi-tts）」で聞きくらべるページです。ログインなし、記録も送りません。</p>
+<p class="dim">新しい声は最初の1回だけ約10MBを読みこみます（2回目からはスマホに保存した分で動きます）。読む文はどこにも送りません。マナーモードでも新しい声は鳴ります。</p>
+<div id="st">新しい声：まだ読みこんでいません（下のボタンを押すと始まります）</div>
+<label><input type="checkbox" id="slow"> ゆっくり</label>
+<div id="list"></div>
+<div class="row">
+  <div class="jp">自由に入れて試す</div>
+  <textarea id="free" rows="2">お車の 洗車が 終わりました。ありがとうございました。</textarea>
+  <div class="bt" id="freeBt"></div>
+</div>
+<p class="dim">chibi-tts：逆瀬川さん（simulacra-inc）が公開した、ブラウザの中だけで動く日本語の読み上げAI（Apache-2.0）。</p>
+<script>
+{
+  const LINES = ['おはようございます。', 'いらっしゃいませ。', 'ありがとうございました。', 'お車を お預かりします。', '少々 お待ちください。', 'わたしの なまえは サムライ です。', 'こんにちは。いっしょに にほんごを べんきょう しましょう。'];
+  const LIB = 'https://cdn.jsdelivr.net/npm/chibi-runtime@0.1.0/js/tts.mjs';
+  const st = document.getElementById('st');
+  const slow = document.getElementById('slow');
+  const audio = new Audio();
+  let speaker = null, loading = null, jaVoice = null;
+
+  function pickVoice() {
+    if (!('speechSynthesis' in window)) return;
+    const vs = speechSynthesis.getVoices() || [];
+    jaVoice = vs.find((v) => /^ja/i.test(v.lang) && /Kyoko|O-ren|Otoya|Hattori/i.test(v.name)) || vs.find((v) => /^ja/i.test(v.lang)) || null;
+  }
+  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+  // 今の声：アプリと同じやり方（速さ 0.85、ゆっくりは 0.55）
+  function speakStd(text) {
+    if (!('speechSynthesis' in window)) { st.textContent = 'このスマホには今の声（読み上げ）がありません'; return; }
+    audio.pause(); speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ja-JP'; if (jaVoice) u.voice = jaVoice; u.rate = slow.checked ? 0.55 : 0.85;
+    setTimeout(() => speechSynthesis.speak(u), 60);
+  }
+
+  function wavUrl(samples, rate) {
+    const n = samples.length, buf = new ArrayBuffer(44 + n * 2), d = new DataView(buf);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) d.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+    d.setUint32(24, rate, true); d.setUint32(28, rate * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, 'data'); d.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) { const s = Math.max(-1, Math.min(1, samples[i])); d.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+    return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  }
+
+  function load() {
+    if (speaker) return Promise.resolve(speaker);
+    if (loading) return loading;
+    st.textContent = '新しい声：読みこみ中…（最初の1回は少し待ちます）';
+    const t0 = performance.now();
+    loading = import(LIB).then((m) => m.load('chibi-tts')).then((sp) => {
+      speaker = sp; st.textContent = `新しい声：準備できました（${((performance.now() - t0) / 1000).toFixed(1)}秒）`; return sp;
+    }).catch((e) => { loading = null; st.textContent = '新しい声：このスマホでは読みこめませんでした（' + (e && e.message ? e.message : e) + '）'; throw e; });
+    return loading;
+  }
+
+  let unlocked = false;
+  async function speakNew(text, voice) {
+    if (!unlocked) { unlocked = true; try { audio.src = wavUrl(new Float32Array(240), 24000); await audio.play().catch(() => {}); } catch (e) {} }
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    let sp; try { sp = await load(); } catch (e) { return; }
+    const t0 = performance.now();
+    const t = text.trim().replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1');
+    const { audio: a, sampleRate } = sp.speak(t, { voice, speed: slow.checked ? 0.65 : 1 });
+    const ms = Math.round(performance.now() - t0);
+    audio.pause(); audio.src = wavUrl(a, sampleRate); audio.play().catch(() => {});
+    st.textContent = `新しい声（${voice}）：${(a.length / sampleRate).toFixed(1)}秒の声を ${ms}ミリ秒で作りました`;
+  }
+
+  const buttons = (getText) => {
+    const box = document.createElement('div'); box.className = 'bt';
+    const mk = (label, cls, fn) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.addEventListener('click', () => fn(getText())); box.appendChild(b); };
+    mk('今の声', '', speakStd);
+    mk('新しい声 A（mio）', 'n', (t) => speakNew(t, 'mio'));
+    mk('新しい声 B（yamato）', 'n', (t) => speakNew(t, 'yamato'));
+    return box;
+  };
+  const list = document.getElementById('list');
+  LINES.forEach((line) => {
+    const row = document.createElement('div'); row.className = 'row';
+    const jp = document.createElement('div'); jp.className = 'jp'; jp.textContent = line;
+    row.appendChild(jp); row.appendChild(buttons(() => line)); list.appendChild(row);
+  });
+  document.getElementById('freeBt').replaceWith(buttons(() => document.getElementById('free').value));
+}
+</script>
+</body>
+</html>
