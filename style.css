@@ -365,3 +365,6 @@ input { width: 100%; font: inherit; font-size: 18px; padding: 12px; border-radiu
 .exam-w { border-top: 1px solid var(--line); padding: 10px 0; display: flex; flex-direction: column; gap: 4px; font-size: 16px; line-height: 1.7; }
 .exam-w small { color: var(--dim); font-size: 14px; }
 .exam-w b { color: var(--ok); }
+/* v23: 新しい声（chibi-tts）のお試しの切り替え */
+.tv-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.tv-row .btn.small { margin: 0; }
