@@ -88,7 +88,7 @@ label{font-size:14px}
     let sp; try { sp = await load(); } catch (e) { return; }
     const t0 = performance.now();
     const t = text.trim().replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1');
-    const { audio: a, sampleRate } = sp.speak(t, { voice, speed: slow.checked ? 0.52 : 0.8 }); // アプリと同じ：標準は少しゆっくり（0.8）
+    const { audio: a, sampleRate } = sp.speak(t, { voice, speed: slow.checked ? 0.65 : 0.8 }); // アプリと同じ：標準 0.8、ゆっくり 0.65
     const ms = Math.round(performance.now() - t0);
     audio.pause(); audio.src = wavUrl(a, sampleRate); audio.play().catch(() => {});
     st.textContent = `新しい声（${voice}）：${(a.length / sampleRate).toFixed(1)}秒の声を ${ms}ミリ秒で作りました`;

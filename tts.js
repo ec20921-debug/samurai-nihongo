@@ -68,7 +68,8 @@
     // わかち書きのスペース（例「わたしの なまえは」）はふつうの日本語の文にもどしてから読む（間があきすぎないように）
     const t = String(text || '').trim().replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1'); if (!t) return true;
     try {
-      const speed = Math.max(0.5, Math.min(1.3, (rate / 0.85) * PACES[getPace()]));
+      // v27: 下限 0.65。0.52倍まで引きのばすと間のびし、文の終わりに余計な音が付く文があった（2026-12-20 実測）
+      const speed = Math.max(0.65, Math.min(1.3, (rate / 0.85) * PACES[getPace()]));
       const { audio: a, sampleRate } = speaker.speak(t, { voice: v, speed });
       stop(); if (lastUrl) URL.revokeObjectURL(lastUrl);
       lastUrl = wavUrl(a, sampleRate);
