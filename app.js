@@ -33,7 +33,7 @@
 
   // ---------- 状態 ----------
   function blank() {
-    return { v: 1, device: 'dev-' + uid(), name: '', created: Date.now(), xp: 0, days: {}, cards: {}, lesson: 0, kanaRows: 0, badges: {}, real: 0, sound: true, lastSync: 0, menuPerfect: false, beltKeep: 0 };
+    return { v: 1, device: 'dev-' + uid(), name: '', created: Date.now(), xp: 0, days: {}, cards: {}, lesson: 0, kanaRows: 0, badges: {}, real: 0, sound: true, lastSync: 0, menuPerfect: false, beltKeep: 0, me: null, meAt: '', fun: {} };
   }
   let S;
   try { S = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch (e) { S = null; }
@@ -479,6 +479,7 @@
       if (!S.name) S.name = S.auth.id.charAt(0).toUpperCase() + S.auth.id.slice(1);
       S.welcomed = true; S.syncError = ''; save();
       if (j.course) setCourse(j.course);
+      if (j.me) setMe(j.me);
       return 'ok';
     } catch (e) { return 'net'; } finally { clearTimeout(tmo); }
   }
@@ -513,6 +514,68 @@
     const id = S.lesson > 0 ? LESSONS[idx].real : 'g01';
     return WMAP[id];
   }
+  // ---------- v28：あなただけの目標・夢までの道・今日は何が出るかな（2026-12-22） ----------
+  // 出身地・年代・夢は、名鑑の本人の分だけをサーバーから受け取る。ほかのスタッフには見えない（このスマホの本人の画面だけ）
+  function setMe(m) {
+    if (!m || typeof m !== 'object') return;
+    const y = parseInt(String(m.birthYear || m.birthday || '').slice(0, 4), 10);
+    const age = y > 1900 ? new Date().getFullYear() - y : 0;
+    S.me = {
+      province: PROVINCE_KM[m.birthplace] ? m.birthplace : '',
+      age: age >= 13 && age < 20 ? 'teen' : age >= 20 && age < 30 ? 'twenties' : age >= 30 ? 'thirties' : '',
+      dream: String((Array.isArray(m.dreams) ? m.dreams[0] : m.dream) || '').slice(0, 60),
+    };
+    save();
+  }
+  async function refreshMe() {
+    // 1日1回。サーバーがまだ 'me' に答えないときは何もしない（今まで通り、ふつうの文が出る）
+    if (!CFG.GAS_URL || !S.auth || S.meAt === todayStr() || !navigator.onLine) return;
+    S.meAt = todayStr(); save();
+    try {
+      const r = await fetch(CFG.GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'me', key: CFG.APP_KEY, dev: S.device }) });
+      const j = await r.json();
+      if (j && j.ok && j.me) { setMe(j.me); if (document.getElementById('heroCard')) render(); }
+    } catch (e) { /* つながらない日は、あした */ }
+  }
+  const dayNo = () => Math.floor(new Date(todayStr() + 'T00:00:00Z').getTime() / 864e5);
+  function heroCard(d) {
+    const pv = S.me && S.me.province && PROVINCE_KM[S.me.province];
+    const ln = pv ? HERO_LINES[dayNo() % HERO_LINES.length] : HERO_NONE;
+    const km = ln[0].split('{p}').join(pv ? pv[0] : ''); const jp = ln[1].split('{p}').join(pv ? pv[1] : '');
+    const dream = S.me && S.me.dream;
+    const lessonDone = !!(d.m && d.m[0]);
+    const steps = DREAM_STEPS.map((x, i) => `<li class="${i === 0 ? (lessonDone ? 'ok' : 'now') : ''}"><i>${i === 0 && lessonDone ? '✅' : x[0]}</i><b class="km">${esc(x[1])}</b><small>${esc(x[2])}</small></li>`).join('')
+      + (dream ? `<li><i>🌟</i><b>${esc(dream)}</b><small class="km">សុបិនរបស់ខ្ញុំ（わたしの夢）</small></li>` : '');
+    return `<section class="card hero-goal" id="heroCard">
+        <div class="hg-h km">🏆 គោលដៅពិសេសរបស់អ្នក <small>（あなただけの目標）</small></div>
+        <div class="hg-big km">${esc(km)}</div><small class="dim">（${esc(jp)}）</small>
+        <div class="hg-lock km">🔒 មើលឃើញតែអ្នកប៉ុណ្ណោះ <small>（あなたにだけ見えます）</small></div>
+        <ul class="hg-ladder">${steps}</ul>
+        <div class="hg-near km">${lessonDone ? '✅ ថ្ងៃនេះ អ្នកបានជិតគោលដៅ ១ជំហាន! <small>（きょうの1歩、できた！）</small>' : '👣 រៀនមេរៀនថ្ងៃនេះ ដើម្បីទៅជិតគោលដៅ ១ជំហាន <small>（きょうのレッスンで1歩近づく）</small>'}</div>
+      </section>`;
+  }
+  function kmFunToday() { return DAILY_KM[dayNo() % DAILY_KM.length]; }
+  function kmFunCard() {
+    const f = kmFunToday(); const pick = (S.fun || {})[todayStr()];
+    const opts = f.o.map((x, i) => `<button class="fn-o ${pick == null ? '' : x === f.a ? 'ok' : i === pick ? 'ng' : 'dim'}" data-fun="${i}"${pick == null ? '' : ' disabled'}>${esc(x)}</button>`).join('');
+    const ag = (S.me && S.me.age) || ['teen', 'twenties', 'thirties'][dayNo() % 3];
+    const talk = AGE_TALK[ag];
+    return `<section class="card fn-card">
+        <div class="fn-t km">🎁 ថ្ងៃនេះមានអ្វី? <small>（今日は何が出るかな）</small></div>
+        <div class="fn-k km">${esc(f.k)}</div><div class="fn-j">${esc(f.j)}</div>
+        <div class="fn-q km">${esc(f.q[0])} <small>（${esc(f.q[1])}）</small></div>
+        <div class="fn-os">${opts}</div>
+        ${pick == null ? '' : `<div class="fn-m">${f.o[pick] === f.a ? '⭕ ត្រូវហើយ!（正解！）' : `正解は <b>${esc(f.a)}</b>`}</div>`}
+        ${talk ? `<div class="fn-age km">🎵 ${esc(talk[0])} <small>${esc(talk[1])}</small></div>` : ''}
+      </section>`;
+  }
+  function answerKmFun(i) {
+    const t = todayStr(); S.fun = S.fun || {}; if (S.fun[t] != null) return;
+    const f = kmFunToday(); S.fun[t] = i; const ok = f.o[i] === f.a;
+    Object.keys(S.fun).forEach((k) => { if (k < todayStr(new Date(Date.now() - 40 * 864e5))) delete S.fun[k]; });
+    save(); if (ok) { sfx.win(); confetti(20); } else sfx.tap();
+    logEvent('fun', { ok }); render();
+  }
   function renderHome() {
     const d = day(); const m = d.m; const st = streak();
     const bi = beltIdx(); const b = BELTS[bi]; const nb = BELTS[bi + 1];
@@ -544,6 +607,8 @@
           <small class="km dim">${nb ? `${esc(T.toNext)}: ${nb[0] - S.xp} XP` : esc(T.topDone)}</small>
         </div>
       </header>
+      ${heroCard(d)}
+      ${kmFunCard()}
       ${cheerCard()}
       ${n4 ? goalCard() + studyCard() : ''}
       <section class="card t30 ${d.t15 ? 'ok' : ''}" id="t30">${t30Inner()}</section>
@@ -575,6 +640,8 @@
       <p class="km note">${esc(T.offlineNote)}</p>
       <div id="sync" class="sync"></div>`;
     app.querySelectorAll('.mrow').forEach((el) => (el.onclick = () => startMission(el.dataset.act)));
+    app.querySelectorAll('[data-fun]').forEach((el) => (el.onclick = () => answerKmFun(Number(el.dataset.fun))));
+    refreshMe();
     const rb = document.getElementById('roadBtn'); if (rb) rb.onclick = () => { sfx.tap(); renderMap(); };
     document.getElementById('selfBtn').onclick = () => { sfx.tap(); renderSelf(); };
     document.getElementById('examBtn').onclick = () => { sfx.tap(); startExam(); };
